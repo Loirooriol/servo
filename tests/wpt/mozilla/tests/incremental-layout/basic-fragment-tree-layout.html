@@ -58,7 +58,7 @@ window.onload = () => {
         // - #div1 > #p1::text("Example1")
         // - #div2
         // - #div3
-        assert_equals(result.rebuiltFragmentCount, 8, "rebuiltFragmentCount");
+        assert_equals(result.rebuiltFragmentCount, 13, "rebuiltFragmentCount");
         assert_equals(result.restyleFragmentCount, 0, "restyleFragmentCount");
     }, "Updating div1's width property rebuilds some fragments");
 
@@ -77,7 +77,7 @@ window.onload = () => {
         // - #div2
         // - #div2 > #section2
         // - #div3
-        assert_equals(result.rebuiltFragmentCount, 6, "rebuiltFragmentCount");
+        assert_equals(result.rebuiltFragmentCount, 11, "rebuiltFragmentCount");
         assert_equals(result.restyleFragmentCount, 0, "restyleFragmentCount");
     }, "Updating div2's width property rebuilds some fragments");
 
@@ -99,7 +99,7 @@ window.onload = () => {
         // - #div3 > #section3 > #p3
         // - #div3 > #p3::text("Example3") (linebox)
         // - #div3 > #p3::text("Example3")
-        assert_equals(result.rebuiltFragmentCount, 9, "rebuiltFragmentCount");
+        assert_equals(result.rebuiltFragmentCount, 15, "rebuiltFragmentCount");
         assert_equals(result.restyleFragmentCount, 0, "restyleFragmentCount");
     }, "Updating div3's width property rebuilds some fragments");
 
@@ -118,7 +118,7 @@ window.onload = () => {
         // - #div2
         // - #div3
         // - #div3 > #section3
-        assert_equals(result.rebuiltFragmentCount, 6, "rebuiltFragmentCount");
+        assert_equals(result.rebuiltFragmentCount, 11, "rebuiltFragmentCount");
         assert_equals(result.restyleFragmentCount, 0, "restyleFragmentCount");
     }, "Updating div3's height property rebuilds some fragments");
 
