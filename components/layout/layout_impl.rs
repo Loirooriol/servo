@@ -1830,6 +1830,7 @@ impl LayoutThread {
                 fragment.set_cumulative_content_rect(content_rect);
                 None::<()>
             },
+            true,
         );
         self.need_containing_block_calculation.set(false)
     }

@@ -74,11 +74,11 @@ impl FragmentTree {
         }
     }
 
-    pub(crate) fn scrollable_overflow(&self) -> PhysicalRect<Au> {
+    pub(crate) fn scrollable_overflow(&self, b: bool) -> PhysicalRect<Au> {
         if let Some(scrollable_overflow) = self.scrollable_overflow.get() {
             return scrollable_overflow;
         }
-        let scrollable_overflow = self.calculate_scrollable_overflow();
+        let scrollable_overflow = self.calculate_scrollable_overflow(b);
         self.scrollable_overflow.set(Some(scrollable_overflow));
         scrollable_overflow
     }
@@ -89,7 +89,7 @@ impl FragmentTree {
 
     /// Calculate the scrollable overflow / scrolling area for this [`FragmentTree`] according
     /// to <https://drafts.csswg.org/cssom-view/#scrolling-area>.
-    fn calculate_scrollable_overflow(&self) -> PhysicalRect<Au> {
+    fn calculate_scrollable_overflow(&self, b: bool) -> PhysicalRect<Au> {
         let Some(first_root_fragment) = self.root_box_fragment() else {
             return self.initial_containing_block;
         };
@@ -112,7 +112,7 @@ impl FragmentTree {
                         return overflow;
                     }
 
-                    overflow.union(&fragment.scrollable_overflow_for_parent())
+                    overflow.union(&fragment.scrollable_overflow_for_parent(b))
                 });
 
         // Ensure that scrollable overflow that is unreachable is not included in the final
@@ -128,10 +128,11 @@ impl FragmentTree {
     pub(crate) fn find<T>(
         &self,
         mut process_func: impl FnMut(&Fragment, usize, &PhysicalRect<Au>) -> Option<T>,
+        b: bool,
     ) -> Option<T> {
         self.root_fragments
             .iter()
-            .find_map(|child| child.find(&self.initial_containing_block, 0, &mut process_func))
+            .find_map(|child| child.find(&self.initial_containing_block, 0, &mut process_func, b))
     }
 
     /// Find the `<body>` element's [`Fragment`], if it exists in this [`FragmentTree`].

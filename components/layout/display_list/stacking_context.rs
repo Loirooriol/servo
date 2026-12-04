@@ -234,7 +234,7 @@ impl StackingContextTree {
         first_reflow: bool,
         debug: &DiagnosticsLogging,
     ) -> Self {
-        let scrollable_overflow = fragment_tree.scrollable_overflow();
+        let scrollable_overflow = fragment_tree.scrollable_overflow(true);
         let scroll_area = scrollable_overflow.union(&fragment_tree.initial_containing_block);
         let scroll_area = au_rect_to_f32_rect(scroll_area).to_box2d().cast_unit();
 
@@ -390,6 +390,7 @@ impl StackingContextTree {
         &self,
         fragment: &Fragment,
         point_in_viewport: PhysicalPoint<Au>,
+        b: bool,
     ) -> Option<Point2D<Au, CSSPixel>> {
         let spatial_tree_node = fragment.spatial_tree_node()?;
         let transform = self
@@ -411,6 +412,7 @@ impl StackingContextTree {
         let fragment_origin = fragment
             .cumulative_content_box_rect(
                 CumulativeContentRectCalculation::AlreadyDoneWithStackingContextTree,
+                b
             )
             .origin -
             reference_frame_origin.cast_unit();
@@ -575,7 +577,7 @@ impl StackingContext {
             StackingContextFragments::Fragment(box_fragment) => format!(
                 "{:?} rect={:?}",
                 box_fragment.base.tag,
-                box_fragment.content_rect()
+                box_fragment.content_rect(true)
             ),
         };
 
@@ -756,6 +758,7 @@ impl BoxFragment {
         let frame_origin_for_query = self
             .cumulative_border_box_rect(
                 CumulativeContentRectCalculation::AlreadyDoneWithStackingContextTree,
+                true
             )
             .origin
             .to_webrender();
@@ -967,7 +970,7 @@ impl BoxFragmentWithStyle<'_> {
         );
 
         let content_rect = self
-            .content_rect()
+            .content_rect(true)
             .translate(containing_block.rect.origin.to_vector());
         let containing_block_for_descendants = ContainingBlock::new(
             content_rect,
@@ -1015,7 +1018,7 @@ impl BoxFragmentWithStyle<'_> {
         }
 
         let border_rect = self
-            .border_rect()
+            .border_rect(true)
             .translate(containing_block.rect.origin.to_vector());
         let perspective = self.calculate_perspective_matrix(&border_rect)?;
 
@@ -1027,6 +1030,7 @@ impl BoxFragmentWithStyle<'_> {
         let frame_origin_for_query = self
             .cumulative_border_box_rect(
                 CumulativeContentRectCalculation::AlreadyDoneWithStackingContextTree,
+                true
             )
             .origin -
             border_rect.origin.to_vector();
@@ -1073,7 +1077,7 @@ impl BoxFragmentWithStyle<'_> {
             _ => return None,
         };
 
-        let border_rect = self.border_rect();
+        let border_rect = self.border_rect(true);
         let clip_rect = clip_rect
             .for_border_rect(border_rect)
             .translate(containing_block_rect.origin.to_vector())
@@ -1104,9 +1108,9 @@ impl BoxFragmentWithStyle<'_> {
         if overflow.x == ComputedOverflow::Clip || overflow.y == ComputedOverflow::Clip {
             let overflow_clip_margin = style.get_margin().overflow_clip_margin;
             let mut overflow_clip_rect = match overflow_clip_margin.visual_box {
-                OverflowClipMarginBox::ContentBox => self.content_rect(),
-                OverflowClipMarginBox::PaddingBox => self.padding_rect(),
-                OverflowClipMarginBox::BorderBox => self.border_rect(),
+                OverflowClipMarginBox::ContentBox => self.content_rect(true),
+                OverflowClipMarginBox::PaddingBox => self.padding_rect(true),
+                OverflowClipMarginBox::BorderBox => self.border_rect(true),
             }
             .translate(containing_block_rect.origin.to_vector())
             .to_webrender();
@@ -1158,11 +1162,11 @@ impl BoxFragmentWithStyle<'_> {
         }
 
         let scroll_frame_rect = self
-            .padding_rect()
+            .padding_rect(true)
             .translate(containing_block_rect.origin.to_vector())
             .to_webrender();
         let scroll_frame_content_rect = self
-            .scrollable_overflow()
+            .scrollable_overflow(true)
             .translate(containing_block_rect.origin.to_vector())
             .to_webrender();
 
@@ -1291,7 +1295,7 @@ impl BoxFragment {
         //
         // We implement this by enforcing a minimum negative offset and a maximum positive offset.
         // The logic below is a simplified (but equivalent) version of the description above.
-        let border_rect = self.border_rect();
+        let border_rect = self.border_rect(true);
         let computed_margin = style.physical_margin();
         let parent_scroll_node = stacking_context_tree
             .paint_info
@@ -1395,7 +1399,7 @@ impl BoxFragment {
             return None;
         }
 
-        let relative_border_rect = self.border_rect();
+        let relative_border_rect = self.border_rect(true);
         let border_rect = relative_border_rect.translate(containing_block_rect.origin.to_vector());
         let transform = self.calculate_transform_matrix(&border_rect)?;
         Some(ReferenceFrameData {
@@ -1543,7 +1547,7 @@ impl PositioningFragment {
 
         let rect = self
             .base
-            .rect()
+            .rect(true)
             .translate(containing_block.rect.origin.to_vector());
         let new_containing_block = containing_block.new_replacing_rect(&rect);
         let new_containing_block_info =

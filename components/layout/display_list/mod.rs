@@ -689,17 +689,17 @@ impl DisplayListBuilder<'_> {
 
             paint_highlight(
                 PADDING_BOX_HIGHLIGHT_COLOR,
-                box_fragment.padding_rect(),
+                box_fragment.padding_rect(true),
                 box_fragment.padding().to_webrender(),
             );
             paint_highlight(
                 BORDER_BOX_HIGHLIGHT_COLOR,
-                box_fragment.border_rect(),
+                box_fragment.border_rect(true),
                 box_fragment.border().to_webrender(),
             );
             paint_highlight(
                 MARGIN_BOX_HIGHLIGHT_COLOR,
-                box_fragment.margin_rect(),
+                box_fragment.margin_rect(true),
                 box_fragment.margin().to_webrender(),
             );
         }
@@ -890,7 +890,7 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
 
         let rect = fragment
             .base
-            .rect()
+            .rect(true)
             .translate(state.origin.to_vector())
             .to_webrender();
         let pipeline_id = fragment.pipeline_id.into();
@@ -946,7 +946,7 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
         let image_rendering = style.get_inherited_box().image_rendering.to_webrender();
         let rect = fragment
             .base
-            .rect()
+            .rect(true)
             .translate(containing_block.origin.to_vector())
             .to_webrender();
         let clip = fragment
@@ -1092,7 +1092,7 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
         let painting_area = self
             .fragment_tree
             .initial_containing_block
-            .union(&self.fragment_tree.scrollable_overflow())
+            .union(&self.fragment_tree.scrollable_overflow(true))
             .to_webrender();
 
         let background_color =
@@ -1176,7 +1176,7 @@ impl InspectorHighlight {
         state.content_box = state.content_box.union(
             &fragment
                 .base
-                .rect()
+                .rect(true)
                 .translate(traversal_state.origin.to_vector()),
         );
     }
@@ -1191,7 +1191,7 @@ impl Fragment {
     ) {
         // NB: The order of painting text components (CSS Text Decoration Module Level 3) is:
         // shadows, underline, overline, text, text-emphasis, and then line-through.
-        let rect = fragment.base.rect().translate(state.origin.to_vector());
+        let rect = fragment.base.rect(true).translate(state.origin.to_vector());
         let mut baseline_origin = rect.origin;
         baseline_origin.y += fragment.font.horizontal_metrics().ascent;
 
@@ -1566,7 +1566,7 @@ impl Fragment {
         let start_x = start_advance.unwrap_or(current_advance);
         let end_x = end_advance.unwrap_or(current_advance);
 
-        let fragment_rect = fragment.base.rect();
+        let fragment_rect = fragment.base.rect(true);
         let fragment_origin =
             (state.origin + fragment_rect.origin.to_vector()) + Vector2D::new(start_x, Au::zero());
 
@@ -1663,7 +1663,7 @@ impl<'a> BuilderForBoxFragment<'a> {
         containing_block_origin: PhysicalPoint<Au>,
     ) -> Self {
         let border_rect = fragment
-            .border_rect()
+            .border_rect(true)
             .translate(containing_block_origin.to_vector());
         Self {
             fragment,
@@ -1682,13 +1682,13 @@ impl<'a> BuilderForBoxFragment<'a> {
     fn border_radius(&self) -> BorderRadius {
         *self
             .border_radius
-            .get_or_init(|| self.fragment.border_radius())
+            .get_or_init(|| self.fragment.border_radius(true))
     }
 
     fn content_rect(&self) -> &units::LayoutRect {
         self.content_rect.get_or_init(|| {
             self.fragment
-                .content_rect()
+                .content_rect(true)
                 .translate(self.containing_block_origin.to_vector())
                 .to_webrender()
         })
@@ -1697,7 +1697,7 @@ impl<'a> BuilderForBoxFragment<'a> {
     fn padding_rect(&self) -> &units::LayoutRect {
         self.padding_rect.get_or_init(|| {
             self.fragment
-                .padding_rect()
+                .padding_rect(true)
                 .translate(self.containing_block_origin.to_vector())
                 .to_webrender()
         })
@@ -1706,7 +1706,7 @@ impl<'a> BuilderForBoxFragment<'a> {
     fn margin_rect(&self) -> &units::LayoutRect {
         self.margin_rect.get_or_init(|| {
             self.fragment
-                .margin_rect()
+                .margin_rect(true)
                 .translate(self.containing_block_origin.to_vector())
                 .to_webrender()
         })
@@ -1807,7 +1807,7 @@ impl<'a> BuilderForBoxFragment<'a> {
                 builder,
                 &inner_state,
                 self.fragment
-                    .scrollable_overflow()
+                    .scrollable_overflow(true)
                     .translate(self.containing_block_origin.to_vector())
                     .to_webrender(),
             );
@@ -2236,7 +2236,7 @@ impl<'a> BuilderForBoxFragment<'a> {
                     *row_size - top_adjustment + border_widths.bottom / 2,
                 );
                 let border_rect = PhysicalRect::new(origin, size)
-                    .translate(self.fragment.content_rect().origin.to_vector())
+                    .translate(self.fragment.content_rect(true).origin.to_vector())
                     .translate(self.containing_block_origin.to_vector())
                     .to_webrender();
                 common.clip_rect = border_rect;
@@ -2773,7 +2773,7 @@ pub(super) fn compute_margin_box_radius(
 }
 
 impl BoxFragment {
-    fn border_radius(&self) -> BorderRadius {
+    fn border_radius(&self, b: bool) -> BorderRadius {
         let style = self.style();
         let border = style.get_border();
         if border.border_top_left_radius.0.is_zero() &&
@@ -2784,7 +2784,7 @@ impl BoxFragment {
             return BorderRadius::zero();
         }
 
-        let border_rect = self.border_rect();
+        let border_rect = self.border_rect(b);
         let resolve =
             |radius: &LengthPercentage, box_size: Au| radius.to_used_value(box_size).to_f32_px();
         let corner = |corner: &style::values::computed::BorderCornerRadius| {

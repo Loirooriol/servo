@@ -110,7 +110,7 @@ pub(crate) fn process_box_area_request(
                         .retrieve_box_fragment()
                         .is_none_or(|fragment| !fragment.with_style().is_inline_box())
             })
-            .filter_map(|node| node.cumulative_box_area_rect(area, layout_thread.into()))
+            .filter_map(|node| node.cumulative_box_area_rect(area, layout_thread.into(), true))
             .peekable();
 
         rects.peek()?;
@@ -141,7 +141,7 @@ pub(crate) fn process_box_areas_request(
             root_transform_for_fragments(&stacking_context_tree.paint_info.scroll_tree, fragments);
 
         let rects = fragments.iter().filter_map(move |fragment| {
-            fragment.cumulative_box_area_rect(area, layout_thread.into())
+            fragment.cumulative_box_area_rect(area, layout_thread.into(), true)
         });
 
         let Some(transform) = transform else {
@@ -160,7 +160,7 @@ pub fn process_client_rect_request(node: ServoLayoutNode<'_>) -> Rect<i32, CSSPi
     node.with_fragments(|fragments| {
         fragments
             .first()
-            .map(Fragment::client_rect)
+            .map(|v| Fragment::client_rect(v, true))
             .unwrap_or_default()
     })
 }
@@ -198,11 +198,11 @@ pub fn process_node_scroll_area_request(
         Some(node) => node.with_fragments(|fragments| {
             fragments
                 .first()
-                .map(|fragment| fragment.scrolling_area(layout_thread))
+                .map(|fragment| fragment.scrolling_area(layout_thread, true))
                 .unwrap_or_default()
         }),
         None => tree
-            .scrollable_overflow()
+            .scrollable_overflow(true)
             .union(&tree.initial_containing_block),
     };
 
@@ -279,7 +279,7 @@ pub fn process_resolved_style_request(
         // >    elements of transform must be set to 0.
         // > 2. Post-multiply all <transform-function>s in <transform-list> to transform.
         let length_rect = box_fragment
-            .map(|box_fragment| au_rect_to_length_rect(&box_fragment.border_rect()).to_untyped());
+            .map(|box_fragment| au_rect_to_length_rect(&box_fragment.border_rect(true)).to_untyped());
         let (transform, is_3d) = transform_list.to_transform_3d_matrix(length_rect.as_ref())?;
 
         // > 3. Chose between <matrix()> or <matrix3d()> serialization:
@@ -403,7 +403,7 @@ pub fn process_resolved_style_request(
         // However, all browsers ignore that for margin and padding properties, and resolve to a length
         // even if the property doesn't apply: https://github.com/w3c/csswg-drafts/issues/10391
         let content_rect =
-            LazyCell::new(|| fragment.base().map(|base| base.rect()).unwrap_or_default());
+            LazyCell::new(|| fragment.base().map(|base| base.rect(true)).unwrap_or_default());
         let margins = LazyCell::new(|| {
             fragment
                 .retrieve_box_fragment()
@@ -690,7 +690,7 @@ pub fn process_offset_parent_query(
     //      layout box return zero and terminate this algorithm.
     let fragment = node.with_fragments(|fragments| fragments.first().cloned())?;
     let mut border_box =
-        fragment.cumulative_box_area_rect(BoxAreaType::Border, layout_thread.into())?;
+        fragment.cumulative_box_area_rect(BoxAreaType::Border, layout_thread.into(), true)?;
     let cumulative_sticky_offsets = fragment.spatial_tree_node().map(|node_id| {
         scroll_tree
             .cumulative_sticky_offsets(node_id)
@@ -736,18 +736,18 @@ pub fn process_offset_parent_query(
     let parent_offset_rect = if parent_is_static_body_element {
         if let Some(grandparent_fragment) = offset_parent_fragment.grandparent_box_fragment() {
             grandparent_fragment.offset_by_cumulative_content_offset(
-                &grandparent_fragment.border_rect(),
+                &grandparent_fragment.border_rect(true),
                 layout_thread.into(),
             )
         } else {
             parent_fragment.offset_by_cumulative_content_offset(
-                &parent_fragment.padding_rect(),
+                &parent_fragment.padding_rect(true),
                 layout_thread.into(),
             )
         }
     } else {
         parent_fragment.offset_by_cumulative_content_offset(
-            &parent_fragment.padding_rect(),
+            &parent_fragment.padding_rect(true),
             layout_thread.into(),
         )
     }
@@ -1411,7 +1411,7 @@ pub fn find_character_offset_in_fragment_descendants(
     let mut search = ClosestFragmentSearch::default();
     for fragment in &node.fragments_for_pseudo(None) {
         if let Some(point_in_fragment) =
-            stacking_context_tree.offset_in_fragment(fragment, point_in_viewport)
+            stacking_context_tree.offset_in_fragment(fragment, point_in_viewport, true)
         {
             search.collect_relevant_children(fragment, point_in_fragment);
         }
@@ -1620,7 +1620,7 @@ impl BoxFragment {
         // used value. Otherwise the resolved value is the computed value."
         let insets = style.physical_box_offsets();
         let containing_block_rect_size = containing_block_fragment(node, self)
-            .map(|fragment| fragment.content_rect())
+            .map(|fragment| fragment.content_rect(true))
             .unwrap_or(*initial_containing_block)
             .size;
         let (left, right) = get_resolved_axis(
@@ -1646,10 +1646,10 @@ impl BoxFragment {
     ) -> Option<PhysicalSides<AuOrAuto>> {
         let insets = style.physical_box_offsets();
         let containing_block_rect = containing_block_fragment(node, self)
-            .map(|fragment| fragment.containing_block_rect_for_absolute(style))
+            .map(|fragment| fragment.containing_block_rect_for_absolute(style, fragment.content_rect(true).size))
             .unwrap_or(*initial_containing_block);
 
-        let margin_rect = self.margin_rect();
+        let margin_rect = self.margin_rect(true);
         let (top, bottom) = match (&insets.top, &insets.bottom) {
             (
                 LengthPercentageOrAuto::LengthPercentage(top),

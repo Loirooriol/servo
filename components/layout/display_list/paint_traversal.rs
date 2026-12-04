@@ -158,7 +158,7 @@ impl<'a, Handler: PaintTraversalHandler> PaintTraversal<'a, Handler> {
             // a stacking container, so we fall back gracefully to this (perhaps smaller) rectangle.
             // To fix this, we'd need to put the containing line box rectangle on the `StackingContext`
             // data structure or onto the `TextFragment` itself somehow.
-            let line_box_rect = PhysicalRect::new(inner_state.origin, root.content_rect().size);
+            let line_box_rect = PhysicalRect::new(inner_state.origin, root.content_rect(true).size);
             self.traverse_box_in_a_line_box(
                 state,
                 root,
@@ -375,7 +375,7 @@ impl<'a, Handler: PaintTraversalHandler> PaintTraversal<'a, Handler> {
             Fragment::Positioning(positioning_fragment) if positioning_fragment.is_line_box() => {
                 let state = state.push_positioning_fragment(positioning_fragment);
                 let line_box_rect =
-                    PhysicalRect::new(state.origin, positioning_fragment.base.rect().size);
+                    PhysicalRect::new(state.origin, positioning_fragment.base.rect(true).size);
                 for child in &positioning_fragment.children {
                     self.traverse_fragment_in_a_line_box(&state, child, line_box_rect);
                 }
@@ -501,7 +501,7 @@ impl<'a, Handler: PaintTraversalHandler> PaintTraversal<'a, Handler> {
                 },
                 Fragment::Image(image_fragment) => {
                     let containing_block =
-                        PhysicalRect::new(state.origin, box_fragment.content_rect().size);
+                        PhysicalRect::new(state.origin, box_fragment.content_rect(true).size);
                     self.handler
                         .visit_image(state, containing_block, image_fragment);
                 },
@@ -640,7 +640,7 @@ impl TraversalState {
         };
 
         Self {
-            origin: self.origin + box_fragment.content_rect().origin.to_vector(),
+            origin: self.origin + box_fragment.content_rect(true).origin.to_vector(),
             spatial_id: box_fragment
                 .generated_scroll_tree_node_id()
                 .unwrap_or(self.spatial_id),
@@ -689,7 +689,7 @@ impl TraversalState {
         positioning_fragment: &PositioningFragment,
     ) -> Self {
         Self {
-            origin: self.origin + positioning_fragment.base.rect().origin.to_vector(),
+            origin: self.origin + positioning_fragment.base.rect(true).origin.to_vector(),
             spatial_id: self.spatial_id,
             clip_id: self.clip_id,
             text_decorations: self.text_decorations.clone(),

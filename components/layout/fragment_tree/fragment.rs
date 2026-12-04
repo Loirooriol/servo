@@ -221,12 +221,12 @@ impl Fragment {
         }
     }
 
-    pub(crate) fn scrolling_area(&self, layout_thread: &LayoutThread) -> PhysicalRect<Au> {
+    pub(crate) fn scrolling_area(&self, layout_thread: &LayoutThread, b: bool) -> PhysicalRect<Au> {
         self.retrieve_box_fragment().map_or_else(
-            || self.scrollable_overflow_for_parent(),
+            || self.scrollable_overflow_for_parent(b),
             |box_fragment| {
                 box_fragment.offset_by_cumulative_content_offset(
-                    &box_fragment.with_style().scrollable_overflow(),
+                    &box_fragment.with_style().scrollable_overflow(b),
                     layout_thread.into(),
                 )
             },
@@ -249,25 +249,25 @@ impl Fragment {
         }
     }
 
-    pub(crate) fn scrollable_overflow_for_parent(&self) -> PhysicalRect<Au> {
+    pub(crate) fn scrollable_overflow_for_parent(&self, b: bool) -> PhysicalRect<Au> {
         match self {
             Fragment::LayoutRoot(layout_root) => {
-                layout_root.inner().scrollable_overflow_for_parent()
+                layout_root.inner().scrollable_overflow_for_parent(b)
             },
             Fragment::Box(fragment) | Fragment::Float(fragment) => {
-                fragment.with_style().scrollable_overflow_for_parent()
+                fragment.with_style().scrollable_overflow_for_parent(b)
             },
-            Fragment::Positioning(fragment) => fragment.scrollable_overflow_for_parent(),
-            Fragment::Text(fragment) => fragment.scrollable_overflow_for_parent(),
+            Fragment::Positioning(fragment) => fragment.scrollable_overflow_for_parent(b),
+            Fragment::Text(fragment) => fragment.scrollable_overflow_for_parent(b),
             Fragment::AbsoluteOrFixedPositionedPlaceholder(_) |
             Fragment::Image(..) |
-            Fragment::IFrame(..) => self.base().map(|base| base.rect()).unwrap_or_default(),
+            Fragment::IFrame(..) => self.base().map(|base| base.rect(b)).unwrap_or_default(),
         }
     }
 
-    fn set_rect(&self, rect: PhysicalRect<Au>) {
+    fn set_rect(&self, rect: PhysicalRect<Au>, b: bool) {
         if let Some(base) = self.base() {
-            base.set_rect(rect);
+            base.set_rect(rect, b);
         }
     }
 
@@ -281,6 +281,7 @@ impl Fragment {
     /// > edge” of the scroll container’s content.
     pub(crate) fn scrollable_overflow_padding_contribution_for_parent(
         &self,
+        b: bool,
     ) -> Option<PhysicalRect<Au>> {
         match self {
             // TODO: This should consider the box in pre-relative-adjusted position state.
@@ -291,7 +292,7 @@ impl Fragment {
                     .position
                     .is_absolutely_positioned() =>
             {
-                Some(fragment.margin_rect())
+                Some(fragment.margin_rect(b))
             },
             // Layout roots and absolutely positioned elements do not affect scrollable overflow
             // for parents.
@@ -299,10 +300,10 @@ impl Fragment {
             // TODO: This rectangle does not include extra size from overflowing inline items. As
             // this measurement is concerned with the actual fragments, it's quite likely that this
             // rectangle should include that.
-            Fragment::Positioning(fragment) => Some(fragment.base.rect()),
+            Fragment::Positioning(fragment) => Some(fragment.base.rect(b)),
             Fragment::AbsoluteOrFixedPositionedPlaceholder(_) => None,
             Fragment::Text(..) | Fragment::Image(..) | Fragment::IFrame(..) => {
-                Some(self.base()?.rect())
+                Some(self.base()?.rect(b))
             },
         }
     }
@@ -311,24 +312,25 @@ impl Fragment {
         &self,
         area: BoxAreaType,
         cumulative_content_rect_calculation: CumulativeContentRectCalculation<'_>,
+        b: bool,
     ) -> Option<PhysicalRect<Au>> {
         match self {
             Fragment::LayoutRoot(layout_root_fragment) => layout_root_fragment
                 .inner()
-                .cumulative_box_area_rect(area, cumulative_content_rect_calculation),
+                .cumulative_box_area_rect(area, cumulative_content_rect_calculation, b),
             Fragment::Box(fragment) | Fragment::Float(fragment) => Some(match area {
                 BoxAreaType::Content => {
-                    fragment.cumulative_content_box_rect(cumulative_content_rect_calculation)
+                    fragment.cumulative_content_box_rect(cumulative_content_rect_calculation, b)
                 },
                 BoxAreaType::Padding => {
-                    fragment.cumulative_padding_box_rect(cumulative_content_rect_calculation)
+                    fragment.cumulative_padding_box_rect(cumulative_content_rect_calculation, b)
                 },
                 BoxAreaType::Border => {
-                    fragment.cumulative_border_box_rect(cumulative_content_rect_calculation)
+                    fragment.cumulative_border_box_rect(cumulative_content_rect_calculation, b)
                 },
             }),
             Fragment::Positioning(fragment) => Some(fragment.offset_by_containing_block(
-                &fragment.base.rect(),
+                &fragment.base.rect(b),
                 cumulative_content_rect_calculation,
             )),
             Fragment::Text(_) |
@@ -338,7 +340,7 @@ impl Fragment {
         }
     }
 
-    pub(crate) fn client_rect(&self) -> Rect<i32, CSSPixel> {
+    pub(crate) fn client_rect(&self, b: bool) -> Rect<i32, CSSPixel> {
         let Some(fragment) = self.retrieve_box_fragment() else {
             return Rect::zero();
         };
@@ -356,11 +358,11 @@ impl Fragment {
         let rect = if fragment.is_table_wrapper() {
             // For tables the border actually belongs to the table grid box,
             // so we need to include it in the dimension of the table wrapper box.
-            let mut rect = fragment.border_rect();
+            let mut rect = fragment.border_rect(b);
             rect.origin = PhysicalPoint::zero();
             rect
         } else {
-            let mut rect = fragment.padding_rect();
+            let mut rect = fragment.padding_rect(b);
             rect.origin = PhysicalPoint::new(fragment.border().left, fragment.border().top);
             rect
         };
@@ -391,6 +393,7 @@ impl Fragment {
         parent_content_rect: &PhysicalRect<Au>,
         level: usize,
         process_func: &mut impl FnMut(&Fragment, usize, &PhysicalRect<Au>) -> Option<T>,
+        b: bool,
     ) -> Option<T> {
         if let Some(result) = process_func(self, level, parent_content_rect) {
             return Some(result);
@@ -400,23 +403,23 @@ impl Fragment {
             Fragment::LayoutRoot(layout_root_fragment) => {
                 layout_root_fragment
                     .inner()
-                    .find(parent_content_rect, level, process_func)
+                    .find(parent_content_rect, level, process_func, b)
             },
             Fragment::Box(fragment) | Fragment::Float(fragment) => {
                 let content_rect_for_descendants = fragment
-                    .content_rect()
+                    .content_rect(b)
                     .translate(parent_content_rect.origin.to_vector());
                 fragment.children.iter().find_map(|child| {
-                    child.find(&content_rect_for_descendants, level + 1, process_func)
+                    child.find(&content_rect_for_descendants, level + 1, process_func, b)
                 })
             },
             Fragment::Positioning(fragment) => {
                 let content_rect_for_descendants = fragment
                     .base
-                    .rect()
+                    .rect(b)
                     .translate(parent_content_rect.origin.to_vector());
                 fragment.children.iter().find_map(|child| {
-                    child.find(&content_rect_for_descendants, level + 1, process_func)
+                    child.find(&content_rect_for_descendants, level + 1, process_func, b)
                 })
             },
             _ => None,
@@ -495,8 +498,9 @@ impl TextFragment {
     pub(crate) fn point_is_within_vertical_boundaries(
         &self,
         point_in_fragment: Point2D<Au, CSSPixel>,
+        b: bool,
     ) -> bool {
-        let rect = &self.base.rect();
+        let rect = &self.base.rect(b);
         rect.min_y() <= point_in_fragment.y && rect.max_y() >= point_in_fragment.y
     }
 
@@ -506,9 +510,10 @@ impl TextFragment {
     pub(crate) fn distance_to_point_for_glyph_offset(
         &self,
         point_in_fragment: Point2D<Au, CSSPixel>,
+        b: bool,
     ) -> Au {
         // point_in_fragment is alerady in a coordinate space where the fragment origin is (0, 0)
-        let rect = Rect::new(Point2D::origin(), self.base.rect().size);
+        let rect = Rect::new(Point2D::origin(), self.base.rect(b).size);
 
         // This is the distance between the closest point on the edge of the rectangle and
         // the point. From <https://stackoverflow.com/a/18157551>.
@@ -531,8 +536,9 @@ impl TextFragment {
     pub(crate) fn character_offset(
         &self,
         point_in_fragment: Point2D<Au, CSSPixel>,
+        b: bool,
     ) -> Option<Utf32CodeUnits> {
-        self.unmapped_character_offset(point_in_fragment)
+        self.unmapped_character_offset(point_in_fragment, b)
             .map(|character_offset| {
                 self.run_data
                     .map_transformed_offset_to_dom_offset(character_offset)
@@ -545,9 +551,10 @@ impl TextFragment {
     fn unmapped_character_offset(
         &self,
         point_in_fragment: Point2D<Au, CSSPixel>,
+        b: bool,
     ) -> Option<Utf32CodeUnits> {
         // If the click was far enough above the top of the fragment, then pick the first index.
-        let max_vertical_offset = self.base.rect().height().scale_by(0.25);
+        let max_vertical_offset = self.base.rect(b).height().scale_by(0.25);
         if point_in_fragment.y < -max_vertical_offset {
             return Some(self.character_range_in_dom_node.start);
         }
@@ -557,7 +564,7 @@ impl TextFragment {
         //
         // TODO: It would be nice to just return the last offset here, but <textarea>
         // does not currently make a fragment for all selection indices.
-        if point_in_fragment.y > self.base.rect().max_y() + max_vertical_offset {
+        if point_in_fragment.y > self.base.rect(b).max_y() + max_vertical_offset {
             return None;
         }
 
@@ -580,8 +587,8 @@ impl TextFragment {
         Some(current_character)
     }
 
-    fn scrollable_overflow_for_parent(&self) -> PhysicalRect<Au> {
-        let rect = self.base.rect();
+    fn scrollable_overflow_for_parent(&self, b: bool) -> PhysicalRect<Au> {
+        let rect = self.base.rect(b);
         let mut hanging_advance = Au::zero();
         for slice in self.glyphs.iter().rev() {
             hanging_advance += slice.hangable_advance();
@@ -736,6 +743,7 @@ impl FragmentChildren {
                     fragment_and_logical_rect
                         .logical_rect
                         .to_physical(writing_mode, container_size),
+                    true, // into_physical_fragments
                 );
                 fragment_and_logical_rect.fragment
             })

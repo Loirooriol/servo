@@ -103,7 +103,7 @@ impl<'a> HitTest<'a> {
         let hit = self.dom_position_candidate.as_ref()?;
         if let Fragment::Text(text_fragment) = &hit.fragment {
             let character_offset =
-                text_fragment.character_offset(hit.point_in_target.map(Au::from_f32_px))?;
+                text_fragment.character_offset(hit.point_in_target.map(Au::from_f32_px), true)?;
             return Some((hit.node, character_offset));
         }
 
@@ -111,6 +111,7 @@ impl<'a> HitTest<'a> {
         if let Some(point_in_fragment) = self.stacking_context_tree.offset_in_fragment(
             &hit.fragment,
             self.point_to_test.map(Au::from_f32_px).cast_unit(),
+            true,
         ) {
             search.collect_relevant_children(&hit.fragment, point_in_fragment);
         }
@@ -330,14 +331,14 @@ impl Fragment {
             },
             Fragment::Box(box_fragment) | Fragment::Float(box_fragment) => hit_test_fragment_inner(
                 &box_fragment.style(),
-                box_fragment.border_rect(),
-                box_fragment.border_radius(),
+                box_fragment.border_rect(true),
+                box_fragment.border_radius(true),
                 box_fragment.base.flags,
                 Cursor::Default,
             ),
             Fragment::Text(text) => hit_test_fragment_inner(
                 &text.style(),
-                text.base.rect(),
+                text.base.rect(true),
                 BorderRadius::zero(),
                 FragmentFlags::empty(),
                 Cursor::Text,
@@ -454,7 +455,7 @@ impl ClosestFragment {
     }
 
     pub(crate) fn dom_position(&self) -> Option<(OpaqueNode, Utf32CodeUnits)> {
-        let character_offset = self.fragment.character_offset(self.point_in_fragment)?;
+        let character_offset = self.fragment.character_offset(self.point_in_fragment, true)?;
         Some((self.node, character_offset))
     }
 }
@@ -476,8 +477,8 @@ impl ClosestFragmentSearch {
 
         let (distance, point_in_vertical_bounds) = {
             (
-                text_fragment.distance_to_point_for_glyph_offset(point_in_fragment),
-                text_fragment.point_is_within_vertical_boundaries(point_in_fragment),
+                text_fragment.distance_to_point_for_glyph_offset(point_in_fragment, true),
+                text_fragment.point_is_within_vertical_boundaries(point_in_fragment, true),
             )
         };
 
@@ -507,7 +508,7 @@ impl ClosestFragmentSearch {
             for child in children.iter() {
                 let offset = child
                     .base()
-                    .map(|base| base.rect().origin)
+                    .map(|base| base.rect(true).origin)
                     .unwrap_or_default();
                 let point = point_in_fragment - offset.to_vector();
                 self.collect_relevant_children(child, point);
