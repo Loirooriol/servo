@@ -26,6 +26,7 @@ use crate::replaced::ReplacedContents;
 use crate::style_ext::{
     ComputedValuesExt, Display, DisplayGeneratingBox, DisplayInside, DisplayOutside,
 };
+use style::computed_values::writing_mode::T as ComputedWritingMode;
 
 /// A data structure used to pass and store related layout information together to
 /// avoid having to repeat the same arguments in argument lists.
@@ -169,6 +170,9 @@ pub(super) trait TraversalHandler<'dom> {
 
     /// Notify the handler that we have finished a `display: contents` element.
     fn leave_display_contents(&mut self);
+
+    /// The writing mode of the context where we will be handling elements.
+    fn writing_mode(&self) -> ComputedWritingMode;
 }
 
 fn traverse_children_of<'dom>(
@@ -230,7 +234,7 @@ fn traverse_element<'dom>(
             }
 
             let contents = Contents::for_element(element, context);
-            let display = display.used_value_for_contents(&contents, &info);
+            let display = display.used_value_for_contents(&contents, &info, handler.writing_mode());
             let box_slot = element.box_slot();
             handler.handle_element(&info, display, contents, box_slot);
         },

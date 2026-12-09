@@ -36,6 +36,7 @@ use crate::layout_box_base::LayoutBoxBase;
 use crate::positioned::AbsolutelyPositionedBox;
 use crate::style_ext::{ComputedValuesExt, DisplayGeneratingBox, DisplayInside, DisplayOutside};
 use crate::table::{AnonymousTableContent, AnonymousTableContentElement, Table};
+use style::computed_values::writing_mode::T as ComputedWritingMode;
 
 impl BlockFormattingContext {
     pub(crate) fn construct(
@@ -486,6 +487,10 @@ impl<'dom> TraversalHandler<'dom> for BlockContainerBuilder<'dom, '_> {
         if let Some(builder) = self.inline_formatting_context_builder.as_mut() {
             builder.leave_display_contents();
         }
+    }
+
+    fn writing_mode(&self) -> ComputedWritingMode {
+        *self.info.style.get_writing_mode()
     }
 }
 

@@ -17,6 +17,7 @@ use style::computed_values::mix_blend_mode::T as ComputedMixBlendMode;
 use style::computed_values::position::T as ComputedPosition;
 use style::computed_values::transform_style::T as ComputedTransformStyle;
 use style::computed_values::unicode_bidi::T as UnicodeBidi;
+use style::computed_values::writing_mode::T as ComputedWritingMode;
 use style::logical_geometry::{LogicalAxis, PhysicalSide, WritingMode};
 use style::properties::ComputedValues;
 use style::properties::longhands::backface_visibility::computed_value::T as BackfaceVisiblity;
@@ -79,8 +80,24 @@ impl DisplayGeneratingBox {
         &self,
         contents: &Contents,
         info: &NodeAndStyleInfo,
+        parent_writing_mode: ComputedWritingMode,
     ) -> Self {
         if matches!(contents, Contents::NonReplaced(_)) {
+            if *info.style.get_writing_mode() != parent_writing_mode {
+                if let Self::OutsideInside {
+                    outside,
+                    inside: DisplayInside::Flow {
+                        is_list_item,
+                    },
+                } = self {
+                    return Self::OutsideInside {
+                        outside: *outside,
+                        inside: DisplayInside::FlowRoot {
+                            is_list_item: *is_list_item,
+                        },
+                    }
+                }
+            }
             return *self;
         }
         // The spec quotes below only mention replaced elements, but browsers agree
